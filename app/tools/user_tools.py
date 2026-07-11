@@ -7,7 +7,7 @@ from app.models import User
 
 @tool
 def get_user(
-    user_identity: int | str 
+    user_identity: int | str #can be user's id or user's name
 ):
     """
     Get user details by user ID or user name.
