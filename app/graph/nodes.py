@@ -2,34 +2,50 @@ from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
 import re
 
+from pydantic import BaseModel, Field
+
 from app.tools.user_tools import get_user
 from app.tools.transaction_tools import get_transactions
 from app.tools.analytics_tools import analyze_transactions
 from app.llm_models import OPEN_AI_MODEL,META_MODEL,LLAMA_MODEL
 
+class IntentCategory(BaseModel):
+    intent: str = Field(description="user's question intent")
+
+class UserIdentity(BaseModel):
+    id:int|None = Field(description="user's id")
+    name: str|None = Field(description="user's name")
+
+
 llm = LLAMA_MODEL
 
 def intent_node(state):
-
     question = state["question"]
 
     prompt = f"""
-    Classify the question.
+    you are a helpulf assitant, Classify the question.
 
-    Return only one word.
-
-    general
-    account
+    Return one of these values:
+    - general
+    - account
 
     Question:
     {question}
     """
+    try:
+        response: IntentCategory = (
+            llm.with_structured_output(IntentCategory)
+            .invoke(prompt)
+        )
 
-    response = llm.invoke(prompt)
-
-    return {
-        "intent": response.content.strip().lower()
-    }
+        return {"intent": response.intent.lower()}
+    except Exception:
+        # Some models/APIs may require tool usage; fallback to plain text parsing
+        fallback = llm.invoke(prompt)
+        text = getattr(fallback, "content", str(fallback)).lower()
+        if "account" in text:
+            return {"intent": "account"}
+        return {"intent": "general"}
 
 def user_node(state):
 
@@ -38,6 +54,7 @@ def user_node(state):
     prompt = f"""
 Extract user information from the question.
 Return exactly one line, and nothing else.
+don't use tool if the question is general question
 Use one of these formats:
 
 id:<user_id>
@@ -51,24 +68,20 @@ Question:
 {question}
 """
 
-    response = llm.invoke(prompt).content.strip()
-    print("LLM RESPONSE:", response)
+    user_identity: UserIdentity = (llm.with_structured_output(UserIdentity).invoke(prompt))
+    print("LLM RESPONSE:", user_identity)
 
     user = "User not found , please check name/id."
-
-    user_id_match = re.search(r"^id\s*:\s*(\d+)$", response, re.IGNORECASE)
-    user_name_match = re.search(r"^name\s*:\s*(.+)$", response, re.IGNORECASE)
-
-    if user_id_match:
+    if user_identity.id is not None:
         user = get_user.invoke(
             {
-                "user_identity": int(user_id_match.group(1))
+                "user_identity": user_identity.id
             }
         )
-    elif user_name_match:
+    elif user_identity.name is not None:
         user = get_user.invoke(
             {
-                "user_identity": user_name_match.group(1).strip()
+                "user_identity": user_identity.name.strip()
             }
         )
 
@@ -96,6 +109,7 @@ def transaction_node(state):
     return {
         "transactions": transactions
     }
+
 def summary_node(state):
 
     summary = analyze_transactions.invoke(
@@ -139,3 +153,4 @@ def general_node(state):
     return {
         "answer": response.content
     }
+

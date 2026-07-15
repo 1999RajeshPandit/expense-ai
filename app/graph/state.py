@@ -49,4 +49,4 @@ class ExpenseState(TypedDict):
 
     # -------- Final Answer --------
 
-    final_response: Optional[str]
+    answer: Optional[str]

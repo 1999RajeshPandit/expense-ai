@@ -24,7 +24,8 @@ GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 
 # Create model
 LLAMA_MODEL = ChatGroq(
-    model="llama-3.3-70b-versatile",
+    # model="llama-3.3-70b-versatile",
+    model=llama_model_name,
     temperature=__TEMPERATURE,
     max_tokens=__MAX_TOKEN,
     timeout=__TIMEOUT,
